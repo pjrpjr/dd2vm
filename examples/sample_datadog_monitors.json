@@ -1,0 +1,77 @@
+[
+  {
+    "id": 100401,
+    "name": "[Prod] Host CPU Saturation (Non-Canary)",
+    "type": "metric alert",
+    "query": "avg(last_5m):avg:system.cpu.user{env:prod,!role:canary} by {host}.rollup(avg, 60) > 85",
+    "message": "Sustained CPU > 85% on {{host.name}} @pagerduty-infra",
+    "tags": ["env:prod", "team:infra", "severity:critical"],
+    "options": {
+      "thresholds": {"critical": 85, "warning": 75},
+      "notify_no_data": true
+    }
+  },
+  {
+    "id": 100402,
+    "name": "[Prod] Web Trace Error Rate",
+    "type": "query alert",
+    "query": "sum(last_15m):(sum:trace.web.request.errors{env:prod,!role:canary} by {service}.as_count() / sum:trace.web.request.hits{env:prod,!role:canary} by {service}.as_count()) * 100 >= 2.5",
+    "message": "Web error ratio >= 2.5% for {{service.name}} @pagerduty-payments",
+    "tags": ["env:prod", "team:payments", "severity:critical"],
+    "options": {
+      "thresholds": {"critical": 2.5, "warning": 1.0}
+    }
+  },
+  {
+    "id": 100403,
+    "name": "[Prod] Checkout p99 HTTP Latency",
+    "type": "metric alert",
+    "query": "avg(last_5m):p99:http.latency{env:prod,service:checkout} by {region} > 1.2",
+    "message": "Checkout p99 HTTP latency breached 1.2s in {{region.name}}",
+    "tags": ["env:prod", "team:checkout", "severity:critical"],
+    "options": {
+      "thresholds": {"critical": 1.2, "warning": 0.8}
+    }
+  },
+  {
+    "id": 100404,
+    "name": "[Prod] Edge API Request Rate Spike",
+    "type": "metric alert",
+    "query": "avg(last_10m):sum:http.requests{env:prod,region IN (us-east-1,us-west-2)} by {service}.as_rate() > 5000",
+    "message": "Ingress rate exceeded 5,000 req/s on {{service.name}}",
+    "tags": ["env:prod", "team:edge", "severity:warning"],
+    "options": {
+      "thresholds": {"critical": 5000, "warning": 3500}
+    }
+  },
+  {
+    "id": 100405,
+    "name": "[Prod] Kafka Consumer Throughput Rate (EWMA-5)",
+    "type": "metric alert",
+    "query": "avg(last_5m):ewma_5(per_second(sum:kafka.consumer.messages{env:prod} by {topic})) < 250",
+    "message": "Kafka consumer throughput dropped below 250 msg/s on {{topic.name}}",
+    "tags": ["env:prod", "team:streaming", "severity:warning"],
+    "options": {
+      "thresholds": {"critical": 250}
+    }
+  },
+  {
+    "id": 100406,
+    "name": "[Prod] CPU ML Anomaly Watch (Red-Flag Quarantine)",
+    "type": "query alert",
+    "query": "avg(last_1h):anomalies(avg:system.cpu.user{env:prod,!role:canary} by {host}, 'agile', 2, direction='both', interval=60) >= 1",
+    "message": "Datadog ML anomaly detected on host CPU",
+    "tags": ["env:prod", "team:sre", "severity:warning"],
+    "options": {
+      "thresholds": {"critical": 1}
+    }
+  },
+  {
+    "id": 100407,
+    "name": "[Prod] Payments Error Log Burst (VictoriaLogs Route)",
+    "type": "log alert",
+    "query": "logs(\"service:payments status:error\").index(\"main\").rollup(\"count\").last(\"5m\") > 250",
+    "message": "Error log burst in payments service",
+    "tags": ["env:prod", "team:payments", "severity:critical"]
+  }
+]
