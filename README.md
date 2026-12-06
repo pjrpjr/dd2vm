@@ -1,5 +1,12 @@
 # `dd2vm` — Datadog-to-VictoriaMetrics AST Compiler & 1-Line Non-Blocking Shadow Deterrent
 
+[![CI](https://github.com/pjrpjr/dd2vm/actions/workflows/ci.yml/badge.svg)](https://github.com/pjrpjr/dd2vm/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f.svg)](./LICENSE)
+[![Live Playground](https://img.shields.io/badge/Live%20Playground-pjrpjr.github.io%2Fdd2vm-0ea5e9.svg)](https://pjrpjr.github.io/dd2vm/)
+
+> **Try it now in your browser (zero install, 100% client-side):**
+> **[Live Interactive Playground -> `https://pjrpjr.github.io/dd2vm/`](https://pjrpjr.github.io/dd2vm/)** — Live Datadog-to-MetricsQL AST Compiler with `[RED FLAG]` quarantine, CFO Renewal vs. BYOC ROI Calculator, and 1-Line `"is_reliable": false` Shadow Config Generator.
+
 > **Break Datadog renewal lock-in in 7 days without touching production reliability.**
 > Single-file Python 3 stdlib CLI · Zero pip dependencies · MIT licensed · 100% offline.
 

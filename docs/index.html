@@ -1,0 +1,2436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dd2vm — Datadog-to-VictoriaMetrics AST Compiler &amp; Non-Blocking Shadow Playground</title>
+  <meta name="description" content="In-browser Datadog-to-MetricsQL AST compiler with explicit [RED FLAG] quarantine, CFO Renewal vs BYOC ROI Calculator, and 1-line non-blocking shadow config generator." />
+  <style>
+    :root {
+      --bg: #070b12;
+      --bg-elev: #0d1420;
+      --bg-panel: #111a29;
+      --bg-code: #080d16;
+      --border: #1e2c42;
+      --border-hi: #2d4365;
+      --text: #e6edf7;
+      --text-dim: #92a4bf;
+      --text-muted: #647896;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.13);
+      --green-border: rgba(16, 185, 129, 0.42);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.13);
+      --amber-border: rgba(245, 158, 11, 0.42);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --red-border: rgba(239, 68, 68, 0.48);
+      --cyan: #38bdf8;
+      --cyan-bg: rgba(56, 189, 248, 0.12);
+      --cyan-border: rgba(56, 189, 248, 0.4);
+      --accent: #3b82f6;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+      --radius: 10px;
+      --shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(1200px 600px at 12% -10%, rgba(56, 189, 248, 0.08), transparent 60%),
+                  radial-gradient(900px 500px at 90% -15%, rgba(16, 185, 129, 0.07), transparent 55%),
+                  var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 20px 56px;
+    }
+
+    /* Top Institutional Header */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 11, 18, 0.9);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(56, 189, 248, 0.22));
+      border: 1px solid var(--green-border);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--green);
+      letter-spacing: -0.03em;
+    }
+    .brand-title {
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: var(--mono);
+      letter-spacing: 0.01em;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-panel);
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+    .badge-green { background: var(--green-bg); border-color: var(--green-border); color: #34d399; }
+    .badge-amber { background: var(--amber-bg); border-color: var(--amber-border); color: #fbbf24; }
+    .badge-red   { background: var(--red-bg);   border-color: var(--red-border);   color: #f87171; }
+    .badge-cyan  { background: var(--cyan-bg);  border-color: var(--cyan-border);  color: #7dd3fc; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-panel);
+      color: var(--text);
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+      font-family: var(--sans);
+    }
+    .btn:hover { background: #18253a; border-color: #3f5d8c; text-decoration: none; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #059669, #0284c7);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #10b981, #0ea5e9);
+      border-color: #7dd3fc;
+    }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--text-dim); }
+    .btn-ghost:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+
+    /* Hero */
+    .hero {
+      padding: 28px 0 20px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 18px;
+      align-items: end;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(22px, 3vw, 31px);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-dim);
+      max-width: 760px;
+      font-size: 14.5px;
+    }
+    .hero-stats {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stat-pill {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      min-width: 118px;
+    }
+    .stat-pill .k {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+    .stat-pill .v {
+      font-size: 16px;
+      font-weight: 700;
+      font-family: var(--mono);
+      color: var(--text);
+      margin-top: 2px;
+    }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 22px;
+      overflow-x: auto;
+      padding-bottom: 1px;
+    }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: 2px solid transparent;
+      color: var(--text-dim);
+      padding: 11px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      border-radius: 8px 8px 0 0;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
+      font-family: var(--sans);
+    }
+    .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+    .tab-btn.active {
+      color: #ffffff;
+      background: var(--bg-elev);
+      border-color: var(--border);
+      border-bottom-color: var(--green);
+    }
+    .tab-num {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text-dim);
+    }
+    .tab-btn.active .tab-num { background: var(--green-bg); color: #34d399; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.16s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+    .card + .card { margin-top: 16px; }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    /* Preset Pills */
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .preset-btn {
+      padding: 7px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-panel);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .preset-btn:hover { border-color: var(--cyan); background: #142236; }
+    .preset-btn.preset-danger { border-color: var(--red-border); background: rgba(239, 68, 68, 0.08); }
+    .preset-btn.preset-danger:hover { background: rgba(239, 68, 68, 0.17); border-color: var(--red); }
+    .preset-btn.active-preset { border-color: var(--green); box-shadow: 0 0 0 1px var(--green-border); }
+
+    .secondary-chips {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .chip-btn {
+      background: transparent;
+      border: 1px dashed var(--border-hi);
+      color: var(--text-dim);
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .chip-btn:hover { border-color: var(--amber); color: var(--text); }
+
+    /* Form Controls */
+    textarea, input[type="text"], input[type="number"], select {
+      width: 100%;
+      background: var(--bg-code);
+      color: var(--text);
+      border: 1px solid var(--border-hi);
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    textarea:focus, input[type="text"]:focus, input[type="number"]:focus, select:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+    }
+    textarea { resize: vertical; min-height: 92px; }
+
+    .controls-inline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--text-dim);
+    }
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .checkbox-label input { accent-color: var(--green); width: 15px; height: 15px; }
+
+    /* Code Output Blocks */
+    .code-box {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 12.8px;
+      line-height: 1.55;
+      color: #dbeafe;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+    }
+    .code-box.nowrap { white-space: pre; word-break: normal; }
+
+    .hl-green {
+      background: rgba(16, 185, 129, 0.24);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.55);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-weight: 700;
+    }
+
+    /* Alert Callout */
+    .callout {
+      border-radius: 8px;
+      padding: 13px 15px;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-panel);
+      margin-bottom: 14px;
+      font-size: 13.5px;
+    }
+    .callout-red {
+      background: rgba(239, 68, 68, 0.1);
+      border-color: var(--red-border);
+      color: #fecaca;
+    }
+    .callout-green {
+      background: rgba(16, 185, 129, 0.09);
+      border-color: var(--green-border);
+      color: #d1fae5;
+    }
+    .callout-amber {
+      background: rgba(245, 158, 11, 0.1);
+      border-color: var(--amber-border);
+      color: #fef3c7;
+    }
+    .callout strong { color: #ffffff; }
+
+    /* Sliders (Tab 2) */
+    .slider-group { margin-bottom: 18px; }
+    .slider-group:last-child { margin-bottom: 0; }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+    .slider-label { font-size: 13.5px; font-weight: 600; color: var(--text); }
+    .slider-val {
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #1c2a40;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--green);
+      border: 2px solid #070b12;
+      box-shadow: 0 0 0 2px var(--green-border);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--green);
+      border: 2px solid #070b12;
+      cursor: pointer;
+    }
+    .slider-scale {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .sprint-tier-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .tier-btn {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-code);
+      color: var(--text-dim);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.14s ease;
+    }
+    .tier-btn .t-price { font-family: var(--mono); font-weight: 700; font-size: 14px; color: var(--text); }
+    .tier-btn .t-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .tier-btn.active { border-color: var(--green); background: var(--green-bg); }
+    .tier-btn.active .t-price { color: #34d399; }
+
+    /* ROI Comparison Cards */
+    .roi-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .roi-card.highlight-green { border-color: var(--green-border); background: linear-gradient(180deg, rgba(16, 185, 129, 0.08), var(--bg-panel) 55%); }
+    .roi-card.highlight-cyan  { border-color: var(--cyan-border);  background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), var(--bg-panel) 55%); }
+    .roi-big {
+      font-family: var(--mono);
+      font-size: clamp(22px, 2.5vw, 28px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .roi-kv {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 12.8px;
+    }
+    .roi-kv .k { color: var(--text-dim); }
+    .roi-kv .v { font-family: var(--mono); font-weight: 600; color: var(--text); }
+
+    /* Visual Bar Chart */
+    .bar-row { margin-bottom: 12px; }
+    .bar-row:last-child { margin-bottom: 0; }
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      margin-bottom: 5px;
+    }
+    .bar-track {
+      height: 14px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    /* Safety Gate Checklist */
+    .gate-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .gate-item {
+      background: var(--bg-code);
+      border: 1px solid var(--green-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      font-family: var(--mono);
+    }
+    .gate-item.fail { border-color: var(--red-border); }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1.6fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .field label {
+      display: block;
+      font-size: 11.5px;
+      font-family: var(--mono);
+      color: var(--text-dim);
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    details {
+      margin-top: 12px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 12.5px;
+      font-family: var(--mono);
+      color: var(--text-dim);
+      font-weight: 600;
+      user-select: none;
+    }
+    summary:hover { color: var(--text); }
+
+    .footer {
+      margin-top: 34px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: #0f1f1a;
+      color: #6ee7b7;
+      border: 1px solid var(--green-border);
+      padding: 10px 15px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: var(--mono);
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 90;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .gate-grid, .field-grid { grid-template-columns: 1fr; }
+      .sprint-tier-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">d2v</div>
+        <div>
+          <div class="brand-title">
+            <span>dd2vm</span>
+            <span class="badge badge-green">v1.0.0 · 100% Client-Side</span>
+          </div>
+          <div class="brand-sub">Datadog &rarr; VictoriaMetrics AST Compiler &amp; Non-Blocking Shadow Deterrent</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="badge badge-cyan">Zero Backend · Zero SaaS Keys</span>
+        <a class="btn btn-primary btn-sm" href="https://github.com/pjrpjr/dd2vm" target="_blank" rel="noopener noreferrer">
+          &#9733; View on GitHub
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <h1>Break Datadog Renewal Lock-In in 7 Days — Without Production Risk</h1>
+        <p>
+          Deterministic brace-aware AST compiler (<strong>zero silent drops</strong>), CFO renewal-hardball vs. BYOC cutover math,
+          and verified non-blocking shadow configs enforcing <code>"is_reliable":false</code> + <code>buffer.when_full: drop_newest</code>.
+          Everything runs locally in your browser.
+        </p>
+      </div>
+      <div class="hero-stats">
+        <div class="stat-pill">
+          <div class="k">Compile Time</div>
+          <div class="v" id="hero-latency">&lt; 1 ms</div>
+        </div>
+        <div class="stat-pill">
+          <div class="k">Silent Drops</div>
+          <div class="v" style="color: #34d399;">0 (Hard Gate)</div>
+        </div>
+        <div class="stat-pill">
+          <div class="k">Savings Share</div>
+          <div class="v" style="color: #7dd3fc;">0% (MSA Safe)</div>
+        </div>
+      </div>
+    </section>
+
+    <nav class="tab-bar" role="tablist" aria-label="dd2vm interactive tools">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="compiler" id="tab-btn-compiler">
+        <span class="tab-num">01</span> Live Datadog &rarr; MetricsQL Compiler
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="roi" id="tab-btn-roi">
+        <span class="tab-num">02</span> CFO Renewal vs. BYOC ROI Calculator
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="shadow" id="tab-btn-shadow">
+        <span class="tab-num">03</span> 1-Line Non-Blocking Shadow Config
+      </button>
+    </nav>
+
+    <!-- ===================== TAB 1: LIVE COMPILER ===================== -->
+    <section class="tab-panel active" id="panel-compiler" role="tabpanel" aria-labelledby="tab-btn-compiler">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            Datadog Metric / Monitor Query Input
+            <span class="badge badge-cyan">Brace-Aware Lexer + Recursive-Descent AST</span>
+          </div>
+          <span class="badge" id="compile-time-badge">0.00 ms</span>
+        </div>
+
+        <div class="preset-row" aria-label="Primary Datadog query presets">
+          <button class="preset-btn active-preset" data-preset="cpu">
+            <span style="color:#34d399;">&#9679;</span> CPU Saturation + Rollup
+          </button>
+          <button class="preset-btn" data-preset="trace">
+            <span style="color:#34d399;">&#9679;</span> Trace Error Ratio
+          </button>
+          <button class="preset-btn" data-preset="p99">
+            <span style="color:#34d399;">&#9679;</span> p99 Latency
+          </button>
+          <button class="preset-btn preset-danger" data-preset="anomalies">
+            <span style="color:#f87171;">&#9888;</span> anomalies() Red-Flag Quarantine
+          </button>
+        </div>
+
+        <div class="secondary-chips">
+          <span>More tests:</span>
+          <button class="chip-btn" data-preset="forecast">forecast() [RED FLAG]</button>
+          <button class="chip-btn" data-preset="logs">logs() [RED FLAG]</button>
+          <button class="chip-btn" data-preset="rate_in">region IN (...) + .as_rate()</button>
+          <button class="chip-btn" data-preset="ewma">ewma_5(per_second(...))</button>
+        </div>
+
+        <label for="dd-query-input" style="position:absolute;left:-9999px;">Datadog Query</label>
+        <textarea id="dd-query-input" spellcheck="false" placeholder="Paste any Datadog metric or monitor query..."></textarea>
+
+        <div class="controls-inline">
+          <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+            <label class="checkbox-label">
+              <input type="checkbox" id="opt-sanitize" />
+              <span><code>--sanitize-names</code> (convert dots <code>.</code> to underscores <code>_</code>)</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:7px;">
+              <span>Default window:</span>
+              <select id="opt-window" style="width:auto;padding:4px 8px;font-size:12px;">
+                <option value="1m" selected>1m</option>
+                <option value="60s">60s</option>
+                <option value="5m">5m</option>
+              </select>
+            </label>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-sm" id="btn-copy-mql">Copy MetricsQL</button>
+            <button class="btn btn-sm" id="btn-copy-vmalert">Copy vmalert YAML</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="compiler-output-card">
+        <div class="card-header">
+          <div class="card-title" id="compiler-status-title">
+            Compiled VictoriaMetrics MetricsQL
+          </div>
+          <div id="compiler-badges" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+        </div>
+
+        <div id="compiler-alert-slot"></div>
+
+        <div style="margin-bottom:14px;">
+          <div style="font-size:11.5px;font-family:var(--mono);color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;" id="mql-output-label">
+            MetricsQL Expression
+          </div>
+          <pre class="code-box" id="mql-output"></pre>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-family:var(--mono);color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">
+            Generated <code>vmalert</code> Rule Snippet
+          </div>
+          <pre class="code-box nowrap" id="vmalert-output"></pre>
+        </div>
+
+        <details>
+          <summary>Inspect Parsed Recursive-Descent AST (JSON)</summary>
+          <pre class="code-box nowrap" id="ast-output" style="margin-top:10px;max-height:320px;"></pre>
+        </details>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 2: CFO ROI CALCULATOR ===================== -->
+    <section class="tab-panel" id="panel-roi" role="tabpanel" aria-labelledby="tab-btn-roi">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Renewal &amp; Spend Parameters</div>
+            <span class="badge badge-green">0% Savings Share · MSA Safe</span>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label class="slider-label" for="slider-spend">Annual Datadog Spend</label>
+              <span class="slider-val" id="val-spend">$840,000</span>
+            </div>
+            <input type="range" id="slider-spend" min="100000" max="5000000" step="25000" value="840000" />
+            <div class="slider-scale"><span>$100k</span><span>$1.0M</span><span>$2.5M</span><span>$5.0M</span></div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label class="slider-label" for="slider-share">Logs + Metrics Share of Bill</label>
+              <span class="slider-val" id="val-share">82%</span>
+            </div>
+            <input type="range" id="slider-share" min="40" max="95" step="1" value="82" />
+            <div class="slider-scale"><span>40%</span><span>60%</span><span>80%</span><span>95%</span></div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label class="slider-label" for="slider-discount">Renewal Discount Target (Option A)</label>
+              <span class="slider-val" id="val-discount">48%</span>
+            </div>
+            <input type="range" id="slider-discount" min="35" max="55" step="1" value="48" />
+            <div class="slider-scale"><span>35%</span><span>45%</span><span>50%</span><span>55%</span></div>
+          </div>
+
+          <div class="slider-group" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);">
+            <div class="slider-head">
+              <span class="slider-label">7-Day Fixed-Fee Readiness Sprint Tier</span>
+              <span class="badge badge-cyan">Flat Fixed Fee · 0% Contingency</span>
+            </div>
+            <div class="sprint-tier-row">
+              <button class="tier-btn" data-fee="5000">
+                <div class="t-price">$5,000</div>
+                <div class="t-desc">Starter (&lt;$500k spend)</div>
+              </button>
+              <button class="tier-btn active" data-fee="10000">
+                <div class="t-price">$10,000</div>
+                <div class="t-desc">Mid-Market ($500k–$1.5M)</div>
+              </button>
+              <button class="tier-btn" data-fee="15000">
+                <div class="t-price">$15,000</div>
+                <div class="t-desc">Enterprise ($1.5M+ / HA)</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Annual Observability Cost Comparison</div>
+            <button class="btn btn-sm" id="btn-copy-cfo">Copy CFO Summary</button>
+          </div>
+
+          <div style="margin-bottom:18px;">
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span><strong>Status Quo</strong> (Auto-Renewal)</span>
+                <span style="font-family:var(--mono);color:#f87171;" id="bar-txt-sq">$840,000 / yr</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" id="bar-fill-sq" style="width:100%;background:linear-gradient(90deg,#dc2626,#ef4444);"></div>
+              </div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span><strong>Option A</strong> (Renewal Hardball @ <span id="bar-lbl-disc">48%</span> Off)</span>
+                <span style="font-family:var(--mono);color:#7dd3fc;" id="bar-txt-a">$436,800 / yr</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" id="bar-fill-a" style="width:52%;background:linear-gradient(90deg,#0284c7,#38bdf8);"></div>
+              </div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span><strong>Option B</strong> (~85% Logs+Metrics BYOC Cutover)</span>
+                <span style="font-family:var(--mono);color:#34d399;" id="bar-txt-b">$254,520 / yr</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" id="bar-fill-b" style="width:30%;background:linear-gradient(90deg,#059669,#10b981);"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout callout-green" style="margin-bottom:0;">
+            <strong>MSA Confidentiality Safe Architecture:</strong>
+            Unlike contingency SaaS negotiators who demand 20–30% of your discount (requiring you to hand over confidential Datadog MSAs and order forms),
+            the <strong>7-Day Fixed-Fee Readiness Sprint ($5k–$15k flat, 0% savings share)</strong> delivers a working BYOC shadow stack inside your own VPC without ever touching your Datadog contract.
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:16px;">
+        <div class="roi-card highlight-cyan">
+          <div>
+            <span class="badge badge-cyan" style="margin-bottom:10px;">OPTION A · RENEWAL HARDBALL</span>
+            <div style="font-size:12.5px;color:var(--text-dim);">Annual Renewal Discount Savings</div>
+            <div class="roi-big" style="color:#7dd3fc;" id="card-a-save">$403,200</div>
+          </div>
+          <div>
+            <div class="roi-kv"><span class="k">Post-Renewal Annual Bill</span><span class="v" id="card-a-new">$436,800</span></div>
+            <div class="roi-kv"><span class="k">3-Year Cumulative Savings</span><span class="v" id="card-a-3yr">$1,209,600</span></div>
+            <div class="roi-kv"><span class="k">Sprint Payback Period</span><span class="v" style="color:#34d399;" id="card-a-payback">10 days</span></div>
+            <div class="roi-kv"><span class="k">Year-1 Net ROI Multiple</span><span class="v" id="card-a-roi">40.3x</span></div>
+          </div>
+        </div>
+
+        <div class="roi-card highlight-green">
+          <div>
+            <span class="badge badge-green" style="margin-bottom:10px;">OPTION B · BYOC CUTOVER (~85% L+M)</span>
+            <div style="font-size:12.5px;color:var(--text-dim);">Annual BYOC Cutover Savings</div>
+            <div class="roi-big" style="color:#34d399;" id="card-b-save">$585,480</div>
+          </div>
+          <div>
+            <div class="roi-kv"><span class="k">Addressable Logs+Metrics</span><span class="v" id="card-b-addr">$688,800</span></div>
+            <div class="roi-kv"><span class="k">Est. BYOC Cloud Infra (15%)</span><span class="v" id="card-b-infra">$103,320</span></div>
+            <div class="roi-kv"><span class="k">Residual APM / Other</span><span class="v" id="card-b-resid">$151,200</span></div>
+            <div class="roi-kv"><span class="k">Post-Cutover Total / Blended Cut</span><span class="v" id="card-b-total">$254,520 (69.7%)</span></div>
+            <div class="roi-kv"><span class="k">3-Year Cumulative Savings</span><span class="v" id="card-b-3yr">$1,756,440</span></div>
+            <div class="roi-kv"><span class="k">Sprint Payback Period</span><span class="v" style="color:#34d399;" id="card-b-payback">7 days</span></div>
+          </div>
+        </div>
+
+        <div class="roi-card">
+          <div>
+            <span class="badge badge-amber" style="margin-bottom:10px;">7-DAY READINESS SPRINT</span>
+            <div style="font-size:12.5px;color:var(--text-dim);">Flat Fixed Engineering Fee</div>
+            <div class="roi-big" style="color:#fbbf24;" id="card-s-fee">$10,000</div>
+          </div>
+          <div>
+            <div class="roi-kv"><span class="k">Savings Contingency Share</span><span class="v" style="color:#34d399;">0% (Fixed Fee)</span></div>
+            <div class="roi-kv"><span class="k">Datadog MSA Disclosure</span><span class="v" style="color:#34d399;">Not Required</span></div>
+            <div class="roi-kv"><span class="k">Fastest Payback (Best Path)</span><span class="v" id="card-s-best">7 days</span></div>
+            <div class="roi-kv"><span class="k">Deliverable (Day 7)</span><span class="v">Live Shadow + Dossier</span></div>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/pjrpjr/dd2vm/issues/new?title=7-Day+BYOC+Readiness+Sprint+Inquiry&labels=7-day-readiness-pack" target="_blank" rel="noopener noreferrer">
+            Request 7-Day Readiness Sprint &rarr;
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 3: NON-BLOCKING SHADOW CONFIG ===================== -->
+    <section class="tab-panel" id="panel-shadow" role="tabpanel" aria-labelledby="tab-btn-shadow">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            VPC Shadow Host Configuration
+            <span class="badge badge-green">Enforces "is_reliable":false + drop_newest</span>
+          </div>
+          <a class="btn btn-sm" href="https://github.com/pjrpjr/dd2vm" target="_blank" rel="noopener noreferrer">
+            Get Full docker-compose.shadow.yml &rarr;
+          </a>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="shadow-host">Private VPC Shadow Host IP / DNS</label>
+            <input type="text" id="shadow-host" value="10.0.10.50" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label for="shadow-logs-port">Vector Logs Port</label>
+            <input type="number" id="shadow-logs-port" value="10518" min="1" max="65535" />
+          </div>
+          <div class="field">
+            <label for="shadow-metrics-port">Vector Metrics Port</label>
+            <input type="number" id="shadow-metrics-port" value="8282" min="1" max="65535" />
+          </div>
+          <div class="field">
+            <label for="shadow-api-key">Dummy Local VPC Key</label>
+            <input type="text" id="shadow-api-key" value="shadow-deterrent-vpc-only" spellcheck="false" />
+          </div>
+        </div>
+
+        <div class="gate-grid" id="safety-gate-grid">
+          <div class="gate-item"><span>GATE 1: "is_reliable":false in Env</span><span class="badge badge-green">PASS</span></div>
+          <div class="gate-item"><span>GATE 2: when_full: drop_newest (2/2)</span><span class="badge badge-green">PASS</span></div>
+          <div class="gate-item"><span>GATE 3: acknowledgements: false (2/2)</span><span class="badge badge-green">PASS</span></div>
+          <div class="gate-item"><span>GATE 4: VL v2 + VM v1 Series Routes</span><span class="badge badge-green">PASS</span></div>
+        </div>
+
+        <div class="callout callout-green" style="margin-bottom:0;">
+          <strong>Zero Production Backpressure Guarantee:</strong>
+          Setting <code style="color:#6ee7b7;">"is_reliable":false</code> tells <code>datadog-agent</code> that this secondary VPC destination is best-effort only.
+          Paired with Vector's <code style="color:#6ee7b7;">buffer.when_full: drop_newest</code> and <code>acknowledgements.enabled: false</code>, even a powered-off shadow node cannot stall primary Datadog SaaS telemetry.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">1. One-Line Non-Blocking Datadog Agent Attach (<code>shadow_env.sh</code>)</div>
+          <button class="btn btn-primary btn-sm" id="btn-copy-oneline">Copy 1-Line Export</button>
+        </div>
+        <pre class="code-box" id="shadow-oneline-out"></pre>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">2. Verified <code>vector.yaml</code> Shadow Router Config</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-sm" id="btn-copy-vector">Copy vector.yaml</button>
+            <button class="btn btn-sm" id="btn-dl-vector">Download vector.yaml</button>
+          </div>
+        </div>
+        <pre class="code-box nowrap" id="shadow-vector-out" style="max-height:420px;"></pre>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">3. Alternative Static <code>/etc/datadog-agent/datadog.yaml</code> Snippet</div>
+          <button class="btn btn-sm" id="btn-copy-ddyaml">Copy datadog.yaml</button>
+        </div>
+        <pre class="code-box nowrap" id="shadow-ddyaml-out"></pre>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>
+        <strong>dd2vm</strong> &middot; MIT Licensed &middot; Single-file Python 3 stdlib CLI &amp; 100% static browser playground.
+        Runs with zero network requests and zero telemetry.
+      </div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;">
+        <a href="https://github.com/pjrpjr/dd2vm" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        <a href="https://github.com/pjrpjr/dd2vm/blob/main/dd2vm.py" target="_blank" rel="noopener noreferrer">dd2vm.py Source</a>
+        <a href="https://github.com/pjrpjr/dd2vm/issues" target="_blank" rel="noopener noreferrer">7-Day Readiness Pack</a>
+      </div>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    /* =========================================================================
+     * 1. Faithful Pure-JS Port of dd2vm.py Brace-Aware Lexer + AST Compiler
+     * ========================================================================= */
+
+    const SPACE_AGGREGATORS = new Set(["avg", "sum", "min", "max", "count", "p50", "p75", "p90", "p95", "p99"]);
+    const PERCENTILE_MAP = { p50: "0.50", p75: "0.75", p90: "0.90", p95: "0.95", p99: "0.99" };
+    const TIME_AGG_MAP = {
+      avg: "avg_over_time",
+      sum: "sum_over_time",
+      min: "min_over_time",
+      max: "max_over_time",
+      count: "count_over_time",
+      last: "last_over_time"
+    };
+    const MONITOR_TIME_AGGS = new Set(["avg", "sum", "min", "max", "last"]);
+    const CHANGE_MONITOR_AGGS = new Set(["change", "pct_change"]);
+
+    const UNMAPPED_FUNCTIONS = {
+      anomalies: "Datadog ML anomaly detection (basic/agile/robust seasonal bands) has no exact stateless MetricsQL equivalent; review base series or deploy VictoriaMetrics vmanomaly / static threshold.",
+      forecast: "Datadog seasonal/linear forecast bands cannot be losslessly compiled to stateless MetricsQL; review base series and calibrate predict_linear() or vmanomaly manually.",
+      outliers: "Datadog cross-series outlier clustering (DBSCAN/MAD/scaledDBSCAN) has no 1:1 MetricsQL operator; requires manual statistical threshold rule.",
+      robust_trend: "Datadog Theil-Sen robust_trend has no exact stateless MetricsQL equivalent; review base series manually.",
+      trend_line: "Datadog view-window OLS trend_line depends on interactive UI span; calibrate manually.",
+      piecewise_constant: "Datadog piecewise_constant interpolation has no direct 1:1 MetricsQL function; review manually.",
+      autosmooth: "Datadog autosmooth adaptive windowing has no deterministic stateless MetricsQL equivalent; replace with explicit smooth_exponential() or avg_over_time().",
+      top_offset: "Datadog top_offset pagination cannot be losslessly mapped to MetricsQL; review topk() manually.",
+      calendar_shift: "Datadog DST/timezone-aware calendar_shift cannot be losslessly mapped to fixed MetricsQL offset.",
+      ewma: "Bare ewma() without span suffix is ambiguous; use ewma_3/ewma_5/ewma_10/ewma_20.",
+      logs: "Datadog log query targets VictoriaLogs LogsQL rather than VictoriaMetrics MetricsQL; migrate as a vmalert vlogs rule.",
+      events: "Datadog event stream query has no direct MetricsQL equivalent; migrate to VictoriaLogs LogsQL."
+    };
+
+    const TWO_CHAR_OPS = { ">=": "GE", "<=": "LE", "==": "EQ", "!=": "NE" };
+    const ONE_CHAR_OPS = {
+      "+": "PLUS", "-": "MINUS", "*": "STAR", "/": "SLASH", "%": "PERCENT",
+      ">": "GT", "<": "LT", "=": "ASSIGN", "(": "LPAREN", ")": "RPAREN",
+      ",": "COMMA", ":": "COLON", ".": "DOT", "!": "BANG"
+    };
+    const SCOPE_STOP = new Set([" ", "\t", "\r", "\n", ",", "{", "}", "(", ")", "!", "\"", "'"]);
+    const RE_META = new Set([".", "^", "$", "+", "(", ")", "[", "]", "{", "}", "\\", "|"]);
+
+    class DDQuerySyntaxError extends Error {
+      constructor(message, pos = -1) {
+        super(pos >= 0 ? `${message} (at pos ${pos})` : message);
+        this.name = "DDQuerySyntaxError";
+        this.pos = pos;
+      }
+    }
+
+    function isDigit(ch) { return ch >= "0" && ch <= "9"; }
+    function isAlpha(ch) { return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z"); }
+    function isAlnum(ch) { return isAlpha(ch) || isDigit(ch); }
+
+    function tokenize(source) {
+      const tokens = [];
+      const n = source.length;
+      let i = 0;
+      let braceDepth = 0;
+
+      while (i < n) {
+        const ch = source[i];
+        if (/\s/.test(ch)) { i++; continue; }
+
+        if (ch === "'" || ch === '"') {
+          const start = i;
+          const quote = ch;
+          i++;
+          let buf = "";
+          let closed = false;
+          while (i < n) {
+            const c = source[i];
+            if (c === "\\" && i + 1 < n) { buf += source[i + 1]; i += 2; continue; }
+            if (c === quote) { i++; closed = true; break; }
+            buf += c;
+            i++;
+          }
+          if (!closed) throw new DDQuerySyntaxError(`Unterminated string literal starting with ${quote}`, start);
+          tokens.push({ kind: "STRING", value: buf, pos: start });
+          continue;
+        }
+
+        if (ch === "{") { tokens.push({ kind: "LBRACE", value: "{", pos: i }); braceDepth++; i++; continue; }
+        if (ch === "}") {
+          if (braceDepth <= 0) throw new DDQuerySyntaxError("Unexpected closing brace '}'", i);
+          tokens.push({ kind: "RBRACE", value: "}", pos: i });
+          braceDepth--;
+          i++;
+          continue;
+        }
+
+        if (braceDepth > 0) {
+          if (ch === ",") { tokens.push({ kind: "COMMA", value: ",", pos: i }); i++; continue; }
+          if (ch === "(") { tokens.push({ kind: "LPAREN", value: "(", pos: i }); i++; continue; }
+          if (ch === ")") { tokens.push({ kind: "RPAREN", value: ")", pos: i }); i++; continue; }
+          if (ch === "!") { tokens.push({ kind: "BANG", value: "!", pos: i }); i++; continue; }
+          const start = i;
+          while (i < n && !SCOPE_STOP.has(source[i])) i++;
+          const raw = source.slice(start, i);
+          const upper = raw.toUpperCase();
+          if (upper === "AND" || upper === "OR" || upper === "NOT" || upper === "IN") {
+            tokens.push({ kind: "SCOPE_KW", value: upper, pos: start });
+          } else {
+            tokens.push({ kind: "SCOPE_ATOM", value: raw, pos: start });
+          }
+          continue;
+        }
+
+        const two = source.slice(i, i + 2);
+        if (TWO_CHAR_OPS[two]) { tokens.push({ kind: TWO_CHAR_OPS[two], value: two, pos: i }); i += 2; continue; }
+        if (ONE_CHAR_OPS[ch]) { tokens.push({ kind: ONE_CHAR_OPS[ch], value: ch, pos: i }); i++; continue; }
+
+        if (ch === "$") {
+          const start = i;
+          i++;
+          while (i < n && (isAlnum(source[i]) || source[i] === "_" || source[i] === ".")) i++;
+          if (i === start + 1) throw new DDQuerySyntaxError("Expected template variable name after '$'", start);
+          tokens.push({ kind: "VAR", value: source.slice(start, i), pos: start });
+          continue;
+        }
+
+        if (isDigit(ch)) {
+          const start = i;
+          while (i < n && isDigit(source[i])) i++;
+          let hasDot = false;
+          if (i + 1 < n && source[i] === "." && isDigit(source[i + 1])) {
+            hasDot = true;
+            i++;
+            while (i < n && isDigit(source[i])) i++;
+          }
+          if (i < n && (source[i] === "e" || source[i] === "E")) {
+            let expI = i + 1;
+            if (expI < n && (source[expI] === "+" || source[expI] === "-")) expI++;
+            if (expI < n && isDigit(source[expI])) {
+              i = expI;
+              while (i < n && isDigit(source[i])) i++;
+              tokens.push({ kind: "NUMBER", value: source.slice(start, i), pos: start });
+              continue;
+            }
+          }
+          if (!hasDot && i < n && (isAlpha(source[i]) || source[i] === "_")) {
+            while (i < n && (isAlnum(source[i]) || source[i] === "_")) i++;
+            tokens.push({ kind: "IDENT", value: source.slice(start, i), pos: start });
+            continue;
+          }
+          tokens.push({ kind: "NUMBER", value: source.slice(start, i), pos: start });
+          continue;
+        }
+
+        if (isAlpha(ch) || ch === "_") {
+          const start = i;
+          while (i < n && (isAlnum(source[i]) || source[i] === "_")) i++;
+          tokens.push({ kind: "IDENT", value: source.slice(start, i), pos: start });
+          continue;
+        }
+
+        throw new DDQuerySyntaxError(`Unexpected character '${ch}'`, i);
+      }
+
+      if (braceDepth !== 0) throw new DDQuerySyntaxError("Unclosed '{' in query", n);
+      tokens.push({ kind: "EOF", value: "", pos: n });
+      return tokens;
+    }
+
+    function normalizeDuration(raw) {
+      const m = /^(?:last_)?(\d+)(s|m|h|d|w|mo)$/i.exec((raw || "").trim());
+      if (!m) return null;
+      const amount = parseInt(m[1], 10);
+      const unit = m[2].toLowerCase();
+      if (unit === "w") return `${amount * 7}d`;
+      if (unit === "mo") return `${amount * 30}d`;
+      return `${amount}${unit}`;
+    }
+
+    function regexEscapeLiteral(val) {
+      let out = "";
+      for (const ch of val) out += (RE_META.has(ch) || ch === "*" || ch === "?") ? ("\\" + ch) : ch;
+      return out;
+    }
+
+    function globToRegex(val) {
+      let out = "";
+      for (const ch of val) {
+        if (ch === "*") out += ".*";
+        else if (ch === "?") out += ".";
+        else if (RE_META.has(ch)) out += "\\" + ch;
+        else out += ch;
+      }
+      return out;
+    }
+
+    function sanitizeLabelKey(key) { return key.trim().replace(/-/g, "_"); }
+
+    function parseSingleTag(rawVal, negated) {
+      const raw = rawVal.trim();
+      if (raw === "*") return [null, null];
+      if (raw.startsWith("$")) {
+        const varName = raw.slice(1).split(".")[0];
+        return [{ type: "TagFilter", key: sanitizeLabelKey(varName), op: negated ? "!~" : "=~", value: `$${varName}`, negated }, null];
+      }
+      const colonIdx = raw.indexOf(":");
+      if (colonIdx !== -1) {
+        const key = raw.slice(0, colonIdx);
+        const val = raw.slice(colonIdx + 1);
+        const label = sanitizeLabelKey(key);
+        if (!label) return [null, `Malformed tag selector '${raw}': missing tag key.`];
+        if (val.startsWith("$")) {
+          const varName = val.slice(1).split(".")[0];
+          return [{ type: "TagFilter", key: label, op: negated ? "!~" : "=~", value: `$${varName}`, negated }, null];
+        }
+        if (val.includes("*") || val.includes("?")) {
+          return [{ type: "TagFilter", key: label, op: negated ? "!~" : "=~", value: globToRegex(val), negated }, null];
+        }
+        return [{ type: "TagFilter", key: label, op: negated ? "!=" : "=", value: val, negated }, null];
+      }
+      const label = sanitizeLabelKey(raw);
+      return [{ type: "TagFilter", key: label, op: negated ? "=" : "!=", value: "", negated }, null];
+    }
+
+    class DDQueryParser {
+      constructor(tokens) {
+        this.tokens = tokens;
+        this.pos = 0;
+      }
+      cur() { return this.tokens[this.pos]; }
+      peek(offset = 1) {
+        const idx = this.pos + offset;
+        return idx < this.tokens.length ? this.tokens[idx] : this.tokens[this.tokens.length - 1];
+      }
+      advance() {
+        const tok = this.tokens[this.pos];
+        if (this.pos < this.tokens.length - 1) this.pos++;
+        return tok;
+      }
+      expect(kind, msg) {
+        const tok = this.cur();
+        if (tok.kind !== kind) throw new DDQuerySyntaxError(msg || `Expected ${kind}, got ${tok.kind} ('${tok.value}')`, tok.pos);
+        return this.advance();
+      }
+      parse() {
+        let node = this.tryParseMonitorQuery();
+        if (!node) node = this.parseComparison();
+        if (this.cur().kind !== "EOF") {
+          const tok = this.cur();
+          throw new DDQuerySyntaxError(`Unexpected trailing token '${tok.value}'`, tok.pos);
+        }
+        return node;
+      }
+      tryParseMonitorQuery() {
+        const saved = this.pos;
+        const cur = this.cur();
+        if (cur.kind !== "IDENT") return null;
+        const head = cur.value.toLowerCase();
+
+        if (MONITOR_TIME_AGGS.has(head) && this.peek(1).kind === "LPAREN") {
+          try {
+            this.advance();
+            this.expect("LPAREN");
+            const winTok = this.expect("IDENT");
+            const win = normalizeDuration(winTok.value);
+            if (!win) { this.pos = saved; return null; }
+            this.expect("RPAREN");
+            if (this.cur().kind !== "COLON") { this.pos = saved; return null; }
+            this.advance();
+            let inner = this.parseComparison();
+            let comparator = null, threshold = null;
+            if (inner.type === "ComparisonOp" && inner.right.type === "NumberLit") {
+              comparator = inner.op; threshold = inner.right.value; inner = inner.left;
+            } else if (inner.type === "ComparisonOp" && inner.right.type === "UnaryOp" && inner.right.op === "-" && inner.right.operand.type === "NumberLit") {
+              comparator = inner.op; threshold = -inner.right.operand.value; inner = inner.left;
+            }
+            return { type: "MonitorQuery", time_agg: head, window: win, expr: inner, comparator, threshold, compare_shift: null, is_pct_change: false };
+          } catch (e) {
+            if (e instanceof DDQuerySyntaxError) { this.pos = saved; return null; }
+            throw e;
+          }
+        }
+
+        if (CHANGE_MONITOR_AGGS.has(head) && this.peek(1).kind === "LPAREN") {
+          try {
+            this.advance();
+            this.expect("LPAREN");
+            const innerAgg = this.expect("IDENT").value.toLowerCase();
+            if (!MONITOR_TIME_AGGS.has(innerAgg)) { this.pos = saved; return null; }
+            this.expect("LPAREN");
+            const win = normalizeDuration(this.expect("IDENT").value);
+            this.expect("RPAREN");
+            this.expect("COMMA");
+            const shift = normalizeDuration(this.expect("IDENT").value);
+            this.expect("RPAREN");
+            if (!win || !shift || this.cur().kind !== "COLON") { this.pos = saved; return null; }
+            this.advance();
+            let inner = this.parseComparison();
+            let comparator = null, threshold = null;
+            if (inner.type === "ComparisonOp" && inner.right.type === "NumberLit") {
+              comparator = inner.op; threshold = inner.right.value; inner = inner.left;
+            }
+            return { type: "MonitorQuery", time_agg: innerAgg, window: win, expr: inner, comparator, threshold, compare_shift: shift, is_pct_change: head === "pct_change" };
+          } catch (e) {
+            if (e instanceof DDQuerySyntaxError) { this.pos = saved; return null; }
+            throw e;
+          }
+        }
+        return null;
+      }
+      parseComparison() {
+        const left = this.parseAdditive();
+        if (["GT", "GE", "LT", "LE", "EQ", "NE"].includes(this.cur().kind)) {
+          const op = this.advance().value;
+          const right = this.parseAdditive();
+          return { type: "ComparisonOp", op, left, right };
+        }
+        return left;
+      }
+      parseAdditive() {
+        let node = this.parseMultiplicative();
+        while (this.cur().kind === "PLUS" || this.cur().kind === "MINUS") {
+          const op = this.advance().value;
+          node = { type: "BinaryOp", op, left: node, right: this.parseMultiplicative() };
+        }
+        return node;
+      }
+      parseMultiplicative() {
+        let node = this.parseUnary();
+        while (["STAR", "SLASH", "PERCENT"].includes(this.cur().kind)) {
+          const op = this.advance().value;
+          node = { type: "BinaryOp", op, left: node, right: this.parseUnary() };
+        }
+        return node;
+      }
+      parseUnary() {
+        if (this.cur().kind === "MINUS" || this.cur().kind === "PLUS") {
+          const op = this.advance().value;
+          return { type: "UnaryOp", op, operand: this.parseUnary() };
+        }
+        return this.parsePostfix();
+      }
+      parsePostfix() {
+        const node = this.parsePrimary();
+        const modifiers = [];
+        while (this.cur().kind === "DOT") {
+          this.advance();
+          const nameTok = this.expect("IDENT", "Expected modifier method name after '.'");
+          this.expect("LPAREN", `Expected '(' after modifier '.${nameTok.value}'`);
+          const { args, kwargs } = this.parseArgList();
+          this.expect("RPAREN", `Expected ')' closing '.${nameTok.value}(...)'`);
+          modifiers.push({ type: "MethodCall", name: nameTok.value, args, kwargs });
+        }
+        if (!modifiers.length) return node;
+        if (node.type === "MetricSelector") {
+          let groupBy = node.group_by;
+          if (!groupBy.length && this.cur().kind === "IDENT" && this.cur().value.toLowerCase() === "by") {
+            this.advance();
+            groupBy = this.parseGroupByBlock();
+          }
+          return { ...node, group_by: groupBy, modifiers: [...node.modifiers, ...modifiers] };
+        }
+        if (node.type === "FuncCall") {
+          return { ...node, modifiers: [...node.modifiers, ...modifiers] };
+        }
+        return { type: "PostfixNode", expr: node, modifiers };
+      }
+      looksLikeBareMetricSelector() {
+        let i = this.pos;
+        if (this.tokens[i].kind !== "IDENT") return false;
+        i++;
+        while (i < this.tokens.length && this.tokens[i].kind === "DOT") {
+          if (i + 1 < this.tokens.length && (this.tokens[i + 1].kind === "IDENT" || this.tokens[i + 1].kind === "NUMBER")) {
+            i += 2;
+          } else return false;
+        }
+        return i < this.tokens.length && this.tokens[i].kind === "LBRACE";
+      }
+      parsePrimary() {
+        const tok = this.cur();
+        if (tok.kind === "NUMBER") { this.advance(); return { type: "NumberLit", value: parseFloat(tok.value), raw: tok.value }; }
+        if (tok.kind === "STRING") { this.advance(); return { type: "StringLit", value: tok.value }; }
+        if (tok.kind === "VAR") { this.advance(); return { type: "IdentNode", name: tok.value }; }
+        if (tok.kind === "LPAREN") {
+          this.advance();
+          const expr = this.parseComparison();
+          this.expect("RPAREN", "Expected closing ')'");
+          return expr;
+        }
+        if (tok.kind === "IDENT") {
+          const nxt = this.peek(1);
+          if (nxt.kind === "LPAREN") {
+            const fnTok = this.advance();
+            this.expect("LPAREN");
+            const { args, kwargs } = this.parseArgList();
+            this.expect("RPAREN", `Expected ')' closing '${fnTok.value}(...)'`);
+            return { type: "FuncCall", name: fnTok.value, args, kwargs, modifiers: [] };
+          }
+          if (nxt.kind === "COLON") return this.parseMetricSelector(true);
+          if (this.looksLikeBareMetricSelector()) return this.parseMetricSelector(false);
+          this.advance();
+          return { type: "IdentNode", name: tok.value };
+        }
+        throw new DDQuerySyntaxError(`Unexpected token ${tok.kind} ('${tok.value}')`, tok.pos);
+      }
+      parseArgList() {
+        const args = [];
+        const kwargs = {};
+        if (this.cur().kind === "RPAREN") return { args, kwargs };
+        while (true) {
+          if (this.cur().kind === "IDENT" && this.peek(1).kind === "ASSIGN") {
+            const key = this.advance().value;
+            this.advance();
+            kwargs[key] = this.parseComparison();
+          } else {
+            args.push(this.parseComparison());
+          }
+          if (this.cur().kind === "COMMA") { this.advance(); continue; }
+          break;
+        }
+        return { args, kwargs };
+      }
+      parseMetricName() {
+        const parts = [this.expect("IDENT", "Expected metric name").value];
+        while (this.cur().kind === "DOT" && (this.peek(1).kind === "IDENT" || this.peek(1).kind === "NUMBER")) {
+          this.advance();
+          parts.push(this.advance().value);
+        }
+        return parts.join(".");
+      }
+      parseMetricSelector(hasAgg) {
+        let spaceAgg = null;
+        if (hasAgg) {
+          spaceAgg = this.expect("IDENT").value.toLowerCase();
+          this.expect("COLON");
+        }
+        const metric = this.parseMetricName();
+        const { filters, warnings } = this.parseScopeBlock();
+        let groupBy = [];
+        if (this.cur().kind === "IDENT" && this.cur().value.toLowerCase() === "by") {
+          this.advance();
+          groupBy = this.parseGroupByBlock();
+        }
+        return { type: "MetricSelector", space_agg: spaceAgg, metric, filters, group_by: groupBy, modifiers: [], scope_warnings: warnings };
+      }
+      parseScopeBlock() {
+        this.expect("LBRACE", "Expected '{' starting tag scope");
+        const filters = [];
+        const warnings = [];
+        if (this.cur().kind === "RBRACE") { this.advance(); return { filters, warnings }; }
+        let pendingOr = false;
+        while (this.cur().kind !== "RBRACE") {
+          if (["COMMA", "LPAREN", "RPAREN"].includes(this.cur().kind)) { this.advance(); pendingOr = false; continue; }
+          if (this.cur().kind === "SCOPE_KW") {
+            if (this.cur().value === "AND") { this.advance(); pendingOr = false; continue; }
+            if (this.cur().value === "OR") { this.advance(); pendingOr = true; continue; }
+          }
+          let negated = false;
+          if (this.cur().kind === "BANG") { this.advance(); negated = true; }
+          else if (this.cur().kind === "SCOPE_KW" && this.cur().value === "NOT") { this.advance(); negated = true; }
+
+          const atomTok = this.cur();
+          if (atomTok.kind !== "SCOPE_ATOM" && atomTok.kind !== "STRING") {
+            throw new DDQuerySyntaxError(`Expected tag filter inside '{...}', got ${atomTok.kind} ('${atomTok.value}')`, atomTok.pos);
+          }
+          this.advance();
+
+          if (!atomTok.value.includes(":") && this.cur().kind === "SCOPE_KW" && (this.cur().value === "IN" || this.cur().value === "NOT")) {
+            let inNeg = negated;
+            if (this.cur().value === "NOT") { this.advance(); inNeg = !inNeg; }
+            if (this.cur().kind !== "SCOPE_KW" || this.cur().value !== "IN") {
+              throw new DDQuerySyntaxError("Expected 'IN' after 'NOT' in tag scope", this.cur().pos);
+            }
+            this.advance();
+            this.expect("LPAREN", "Expected '(' after IN in tag scope");
+            const vals = [];
+            while (this.cur().kind !== "RPAREN") {
+              if (this.cur().kind === "COMMA") { this.advance(); continue; }
+              const vtok = this.cur();
+              if (vtok.kind !== "SCOPE_ATOM" && vtok.kind !== "STRING") {
+                throw new DDQuerySyntaxError(`Expected value inside IN (...), got '${vtok.value}'`, vtok.pos);
+              }
+              this.advance();
+              vals.push(globToRegex(vtok.value));
+            }
+            this.expect("RPAREN", "Expected ')' closing IN (...)");
+            filters.push({ type: "TagFilter", key: sanitizeLabelKey(atomTok.value), op: inNeg ? "!~" : "=~", value: vals.join("|"), negated: inNeg });
+            pendingOr = false;
+            continue;
+          }
+
+          const [tf, warn] = parseSingleTag(atomTok.value, negated);
+          if (warn) warnings.push(warn);
+          if (tf) {
+            if (pendingOr && filters.length) {
+              const prev = filters[filters.length - 1];
+              if (prev.key === tf.key && (prev.op === "=" || prev.op === "=~") && (tf.op === "=" || tf.op === "=~")) {
+                const prevRe = prev.op === "=~" ? prev.value : regexEscapeLiteral(prev.value);
+                const curRe = tf.op === "=~" ? tf.value : regexEscapeLiteral(tf.value);
+                filters[filters.length - 1] = { type: "TagFilter", key: prev.key, op: "=~", value: `${prevRe}|${curRe}`, negated: false };
+              } else {
+                warnings.push(`Cross-key boolean OR between '${prev.key}' and '${tf.key}' in scope cannot be represented in a single PromQL/MetricsQL selector; review manually.`);
+                filters.push(tf);
+              }
+            } else {
+              filters.push(tf);
+            }
+          }
+          pendingOr = false;
+        }
+        this.expect("RBRACE", "Expected '}' closing tag scope");
+        return { filters, warnings };
+      }
+      parseGroupByBlock() {
+        this.expect("LBRACE", "Expected '{' after 'by'");
+        const tags = [];
+        while (this.cur().kind !== "RBRACE") {
+          if (this.cur().kind === "COMMA") { this.advance(); continue; }
+          const tok = this.cur();
+          if (tok.kind !== "SCOPE_ATOM" && tok.kind !== "STRING") {
+            throw new DDQuerySyntaxError(`Expected group-by tag inside 'by {...}', got '${tok.value}'`, tok.pos);
+          }
+          this.advance();
+          const raw = tok.value.trim();
+          if (raw === "*") tags.push("*");
+          else if (raw.startsWith("$")) tags.push(sanitizeLabelKey(raw.slice(1).split(".")[0]));
+          else tags.push(sanitizeLabelKey(raw));
+        }
+        this.expect("RBRACE", "Expected '}' closing 'by {...}'");
+        return tags;
+      }
+    }
+
+    function fmtNum(val, raw = null) {
+      if (raw !== null && raw !== undefined) return raw;
+      return Number.isInteger(val) ? String(val) : String(Number(val.toPrecision(12)));
+    }
+    function escapeLabelVal(val) { return val.replace(/\\/g, "\\\\").replace(/"/g, '\\"'); }
+    function exprPrec(node) {
+      if (node.type === "ComparisonOp") return 1;
+      if (node.type === "BinaryOp") return (node.op === "+" || node.op === "-") ? 2 : 3;
+      if (node.type === "UnaryOp") return 4;
+      return 5;
+    }
+
+    class MetricsQLCompiler {
+      constructor({ sanitizeMetricNames = false, defaultWindow = "1m" } = {}) {
+        this.sanitizeMetricNames = sanitizeMetricNames;
+        this.defaultWindow = defaultWindow;
+        this.mapped = true;
+        this.warnings = [];
+        this.unmappedFunctions = [];
+      }
+      flagUnmapped(warning, funcName = null) {
+        this.mapped = false;
+        if (!this.warnings.includes(warning)) this.warnings.push(warning);
+        if (funcName && !this.unmappedFunctions.includes(funcName)) this.unmappedFunctions.push(funcName);
+      }
+      compile(node) {
+        if (node.type === "MonitorQuery") return this.compileMonitor(node);
+        const val = this.emit(node);
+        return { full: val, expr: val, meta: null };
+      }
+      compileMonitor(node) {
+        const inner = this.emit(node.expr);
+        const tAgg = TIME_AGG_MAP[node.time_agg];
+        let val;
+        if (!tAgg) {
+          this.flagUnmapped(`UNMAPPED MONITOR AGGREGATOR '${node.time_agg}': unsupported timeframe aggregator.`, node.time_agg);
+          val = inner;
+        } else {
+          const current = `${tAgg}((${inner})[${node.window}])`;
+          if (node.compare_shift) {
+            const prev = `(${current} offset ${node.compare_shift})`;
+            val = node.is_pct_change ? `((${current} - ${prev}) / ${prev}) * 100` : `(${current} - ${prev})`;
+          } else {
+            val = current;
+          }
+        }
+        const full = (node.comparator !== null && node.threshold !== null) ? `${val} ${node.comparator} ${fmtNum(node.threshold)}` : val;
+        return {
+          full,
+          expr: val,
+          meta: { time_agg: node.time_agg, window: node.window, comparator: node.comparator, threshold: node.threshold }
+        };
+      }
+      emit(node) {
+        switch (node.type) {
+          case "NumberLit": return fmtNum(node.value, node.raw);
+          case "StringLit": return `"${escapeLabelVal(node.value)}"`;
+          case "IdentNode": return node.name;
+          case "UnaryOp": {
+            let opd = this.emit(node.operand);
+            if (exprPrec(node.operand) < exprPrec(node)) opd = `(${opd})`;
+            return `${node.op}${opd}`;
+          }
+          case "BinaryOp": {
+            const myP = exprPrec(node);
+            let l = this.emit(node.left);
+            let r = this.emit(node.right);
+            if (exprPrec(node.left) < myP) l = `(${l})`;
+            const rP = exprPrec(node.right);
+            if (rP < myP || (rP === myP && (node.op === "-" || node.op === "/" || node.op === "%"))) r = `(${r})`;
+            return `${l} ${node.op} ${r}`;
+          }
+          case "ComparisonOp": return `${this.emit(node.left)} ${node.op} ${this.emit(node.right)}`;
+          case "MetricSelector": return this.emitSelector(node);
+          case "FuncCall": return this.emitFunc(node);
+          case "PostfixNode": return this.applyPostModifiers(this.emit(node.expr), node.modifiers);
+          default: throw new DDQuerySyntaxError(`Unsupported AST node: ${node.type}`);
+        }
+      }
+      extractStrOrIdent(node) {
+        if (!node) return null;
+        if (node.type === "StringLit") return node.value;
+        if (node.type === "IdentNode") return node.name;
+        return null;
+      }
+      extractInterval(node) {
+        if (!node) return null;
+        if (node.type === "NumberLit") {
+          const sec = Math.trunc(node.value);
+          return sec > 0 ? `${sec}s` : null;
+        }
+        if (node.type === "StringLit") return normalizeDuration(node.value);
+        if (node.type === "IdentNode") return normalizeDuration(node.name);
+        return null;
+      }
+      emitSelector(node) {
+        for (const w of node.scope_warnings || []) this.flagUnmapped(`SCOPE WARNING: ${w}`);
+        const metricName = this.sanitizeMetricNames ? node.metric.replace(/\./g, "_") : node.metric;
+        const selector = node.filters.length
+          ? `${metricName}{${node.filters.map(f => `${f.key}${f.op}"${escapeLabelVal(f.value)}"`).join(",")}}`
+          : metricName;
+
+        let rollupAgg = null, rollupWin = null, asRate = false, asCount = false;
+        const postMods = [];
+        for (const mod of node.modifiers) {
+          const mn = mod.name.toLowerCase();
+          if (mn === "rollup") {
+            if (!mod.args.length) { this.flagUnmapped("UNMAPPED MODIFIER '.rollup()': missing aggregation argument.", "rollup"); continue; }
+            const aggRaw = this.extractStrOrIdent(mod.args[0]);
+            if (!aggRaw || !TIME_AGG_MAP[aggRaw.toLowerCase()]) {
+              this.flagUnmapped(`UNMAPPED MODIFIER '.rollup(${aggRaw})': unsupported rollup method.`, "rollup"); continue;
+            }
+            rollupAgg = aggRaw.toLowerCase();
+            if (mod.args.length >= 2) {
+              const win = this.extractInterval(mod.args[1]);
+              if (!win) { this.flagUnmapped("UNMAPPED MODIFIER '.rollup(...)': invalid interval argument.", "rollup"); continue; }
+              rollupWin = win;
+            } else rollupWin = "60s";
+          } else if (mn === "as_rate") asRate = true;
+          else if (mn === "as_count") asCount = true;
+          else if (mn === "extrapolate") continue;
+          else if (mn === "fill") postMods.push(mod);
+          else this.flagUnmapped(`UNMAPPED MODIFIER '.${mod.name}()': no exact MetricsQL equivalent; review manually.`, mod.name);
+        }
+
+        const win = rollupWin || this.defaultWindow;
+        let timed;
+        if (asRate) timed = `rate(${selector}[${win}])`;
+        else if (asCount) timed = `increase(${selector}[${win}])`;
+        else if (rollupAgg) timed = `${TIME_AGG_MAP[rollupAgg]}(${selector}[${win}])`;
+        else timed = selector;
+
+        const agg = node.space_agg;
+        const groups = node.group_by.filter(g => g !== "*");
+        const keepAll = node.group_by.includes("*");
+        let spaced;
+        if (!agg || keepAll) spaced = timed;
+        else if (PERCENTILE_MAP[agg]) {
+          const q = PERCENTILE_MAP[agg];
+          spaced = groups.length ? `quantile by (${groups.join(", ")}) (${q}, ${timed})` : `quantile(${q}, ${timed})`;
+        } else if (SPACE_AGGREGATORS.has(agg)) {
+          spaced = groups.length ? `${agg} by (${groups.join(", ")}) (${timed})` : `${agg}(${timed})`;
+        } else {
+          this.flagUnmapped(`UNMAPPED SPACE AGGREGATOR '${agg}': unsupported Datadog space aggregator.`, agg);
+          spaced = timed;
+        }
+        return this.applyPostModifiers(spaced, postMods);
+      }
+      applyPostModifiers(expr, modifiers) {
+        let cur = expr;
+        for (const mod of modifiers || []) {
+          const mn = mod.name.toLowerCase();
+          if (mn === "fill") {
+            if (!mod.args.length) continue;
+            const arg = mod.args[0];
+            if (arg.type === "NumberLit") cur = `(${cur} default ${fmtNum(arg.value, arg.raw)})`;
+            else {
+              const mode = (this.extractStrOrIdent(arg) || "").toLowerCase();
+              if (mode === "zero") cur = `(${cur} default 0)`;
+              else if (mode === "null") continue;
+              else if (mode === "linear") cur = `interpolate(${cur})`;
+              else if (mode === "last") cur = `last_over_time((${cur})[5m])`;
+              else this.flagUnmapped(`UNMAPPED MODIFIER '.fill(${mode})': unsupported fill strategy.`, "fill");
+            }
+          } else if (mn === "rollup") {
+            const aggRaw = mod.args.length ? this.extractStrOrIdent(mod.args[0]) : null;
+            const win = mod.args.length >= 2 ? this.extractInterval(mod.args[1]) : "60s";
+            if (aggRaw && TIME_AGG_MAP[aggRaw.toLowerCase()] && win) {
+              cur = `${TIME_AGG_MAP[aggRaw.toLowerCase()]}((${cur})[${win}])`;
+            } else this.flagUnmapped("UNMAPPED MODIFIER '.rollup(...)': invalid arguments.", "rollup");
+          } else if (mn === "as_rate") cur = `rate((${cur})[${this.defaultWindow}])`;
+          else if (mn === "as_count") cur = `increase((${cur})[${this.defaultWindow}])`;
+          else if (mn === "extrapolate") continue;
+          else this.flagUnmapped(`UNMAPPED MODIFIER '.${mod.name}()': no exact MetricsQL equivalent; review manually.`, mod.name);
+        }
+        return cur;
+      }
+      emitFunc(node) {
+        const fn = node.name.toLowerCase();
+        if (UNMAPPED_FUNCTIONS[fn]) {
+          this.flagUnmapped(`UNMAPPED FUNCTION '${node.name}': ${UNMAPPED_FUNCTIONS[fn]}`, node.name);
+          const fallback = node.args.length ? this.emit(node.args[0]) : "";
+          return (fn === "logs" || fn === "events") ? "" : this.applyPostModifiers(fallback, node.modifiers);
+        }
+
+        const ewmaM = /^ewma_(\d+)$/i.exec(fn);
+        if (ewmaM) {
+          const span = parseInt(ewmaM[1], 10);
+          if (span < 1 || !node.args.length) {
+            this.flagUnmapped(`UNMAPPED FUNCTION '${node.name}': invalid EWMA span or arguments.`, node.name);
+            return node.args.length ? this.emit(node.args[0]) : "";
+          }
+          const alpha = Number((2.0 / (span + 1)).toFixed(4));
+          return this.applyPostModifiers(`smooth_exponential(${this.emit(node.args[0])}, ${alpha})`, node.modifiers);
+        }
+
+        const medM = /^median_(\d+)$/i.exec(fn);
+        if (medM && node.args.length) {
+          return this.applyPostModifiers(`median_over_time((${this.emit(node.args[0])})[${parseInt(medM[1], 10)}m])`, node.modifiers);
+        }
+
+        if (fn === "moving_rollup" && node.args.length >= 3) {
+          const inner = this.emit(node.args[0]);
+          const win = this.extractInterval(node.args[1]);
+          const method = (this.extractStrOrIdent(node.args[2]) || "").toLowerCase();
+          if (win && TIME_AGG_MAP[method]) return this.applyPostModifiers(`${TIME_AGG_MAP[method]}((${inner})[${win}])`, node.modifiers);
+          this.flagUnmapped(`UNMAPPED FUNCTION '${node.name}': invalid moving_rollup arguments.`, node.name);
+          return inner;
+        }
+
+        if (fn === "hour_before" && node.args.length) return this.applyPostModifiers(`(${this.emit(node.args[0])}) offset 1h`, node.modifiers);
+        if (fn === "day_before" && node.args.length) return this.applyPostModifiers(`(${this.emit(node.args[0])}) offset 1d`, node.modifiers);
+        if (fn === "week_before" && node.args.length) return this.applyPostModifiers(`(${this.emit(node.args[0])}) offset 7d`, node.modifiers);
+        if (fn === "month_before" && node.args.length) return this.applyPostModifiers(`(${this.emit(node.args[0])}) offset 30d`, node.modifiers);
+        if (fn === "timeshift" && node.args.length >= 2) {
+          const inner = this.emit(node.args[0]);
+          const off = node.args[1];
+          let sec = null;
+          if (off.type === "NumberLit") sec = Math.trunc(off.value);
+          else if (off.type === "UnaryOp" && off.op === "-" && off.operand.type === "NumberLit") sec = -Math.trunc(off.operand.value);
+          if (sec === null) { this.flagUnmapped("UNMAPPED FUNCTION 'timeshift': non-numeric offset.", node.name); return inner; }
+          const vmOff = sec <= 0 ? `${Math.abs(sec)}s` : `-${sec}s`;
+          return this.applyPostModifiers(`(${inner}) offset ${vmOff}`, node.modifiers);
+        }
+
+        if (fn === "top" && node.args.length >= 2) {
+          const inner = this.emit(node.args[0]);
+          const kStr = this.emit(node.args[1]);
+          const aggRaw = (node.args.length >= 3 ? this.extractStrOrIdent(node.args[2]) : "mean") || "mean";
+          const dirRaw = (node.args.length >= 4 ? this.extractStrOrIdent(node.args[3]) : "desc") || "desc";
+          const aggMap = { mean: "avg", avg: "avg", max: "max", min: "min", last: "last", sum: "sum" };
+          const vmAgg = aggMap[aggRaw.toLowerCase()];
+          const prefix = dirRaw.toLowerCase() === "asc" ? "bottomk" : "topk";
+          if (vmAgg) return this.applyPostModifiers(`${prefix}_${vmAgg}(${kStr}, ${inner})`, node.modifiers);
+          this.flagUnmapped(`UNMAPPED FUNCTION 'top': unsupported ranking aggregator '${aggRaw}'.`, node.name);
+          return inner;
+        }
+
+        const direct1 = {
+          abs: "abs", log2: "log2", log10: "log10", ln: "ln", sqrt: "sqrt",
+          cumsum: "running_sum", integral: "integrate", deriv: "deriv",
+          sum: "sum", avg: "avg", min: "min", max: "max", count: "count"
+        };
+        if (direct1[fn] && node.args.length === 1) {
+          return this.applyPostModifiers(`${direct1[fn]}(${this.emit(node.args[0])})`, node.modifiers);
+        }
+        if ((fn === "dt" || fn === "diff") && node.args.length === 1) {
+          return this.applyPostModifiers(`delta((${this.emit(node.args[0])})[${this.defaultWindow}])`, node.modifiers);
+        }
+        if ((fn === "rate" || fn === "per_second") && node.args.length === 1) {
+          return this.applyPostModifiers(`rate((${this.emit(node.args[0])})[${this.defaultWindow}])`, node.modifiers);
+        }
+        if (fn === "per_minute" && node.args.length === 1) {
+          return this.applyPostModifiers(`(rate((${this.emit(node.args[0])})[${this.defaultWindow}]) * 60)`, node.modifiers);
+        }
+        if (fn === "per_hour" && node.args.length === 1) {
+          return this.applyPostModifiers(`(rate((${this.emit(node.args[0])})[${this.defaultWindow}]) * 3600)`, node.modifiers);
+        }
+        if (fn === "monotonic_diff" && node.args.length === 1) {
+          return this.applyPostModifiers(`increase((${this.emit(node.args[0])})[${this.defaultWindow}])`, node.modifiers);
+        }
+        if (fn === "default_zero" && node.args.length === 1) {
+          return this.applyPostModifiers(`(${this.emit(node.args[0])} default 0)`, node.modifiers);
+        }
+        if (fn === "exclude_null" && node.args.length === 1) {
+          return this.applyPostModifiers(this.emit(node.args[0]), node.modifiers);
+        }
+        if ((fn === "clamp_min" || fn === "clamp_max") && node.args.length === 2) {
+          return this.applyPostModifiers(`${fn}(${this.emit(node.args[0])}, ${this.emit(node.args[1])})`, node.modifiers);
+        }
+        if (fn === "cutoff_min" && node.args.length === 2) {
+          return this.applyPostModifiers(`(${this.emit(node.args[0])} >= ${this.emit(node.args[1])})`, node.modifiers);
+        }
+        if (fn === "cutoff_max" && node.args.length === 2) {
+          return this.applyPostModifiers(`(${this.emit(node.args[0])} <= ${this.emit(node.args[1])})`, node.modifiers);
+        }
+
+        this.flagUnmapped(`UNMAPPED FUNCTION '${node.name}': unrecognized Datadog function cannot be safely auto-compiled; requires manual MetricsQL review.`, node.name);
+        const fallback = node.args.length ? this.emit(node.args[0]) : "";
+        return this.applyPostModifiers(fallback, node.modifiers);
+      }
+    }
+
+    function compileDdQuery(query, opts = {}) {
+      const t0 = performance.now();
+      const src = (query || "").trim();
+      if (!src) {
+        return {
+          query, metricsql: "", mapped: false, parseError: true,
+          warnings: ["PARSE_ERROR: Empty Datadog query."], unmapped_functions: [],
+          monitor_meta: null, ast: null, elapsedMs: performance.now() - t0
+        };
+      }
+      try {
+        const tokens = tokenize(src);
+        const ast = new DDQueryParser(tokens).parse();
+        const compiler = new MetricsQLCompiler(opts);
+        const { full, expr, meta } = compiler.compile(ast);
+        return {
+          query: src, metricsql: full, expr_metricsql: expr,
+          mapped: compiler.mapped, parseError: false,
+          warnings: compiler.warnings, unmapped_functions: compiler.unmappedFunctions,
+          monitor_meta: meta, ast, elapsedMs: performance.now() - t0
+        };
+      } catch (err) {
+        return {
+          query: src, metricsql: "", mapped: false, parseError: true,
+          warnings: [`PARSE_ERROR: ${err.message}`], unmapped_functions: [],
+          monitor_meta: null, ast: null, elapsedMs: performance.now() - t0
+        };
+      }
+    }
+
+    /* =========================================================================
+     * 2. UI Wiring — Shared Utilities & Tabs
+     * ========================================================================= */
+
+    const toastEl = document.getElementById("toast");
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+    }
+
+    function copyText(text, label) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(`Copied ${label}`)).catch(() => fallbackCopy(text, label));
+      } else {
+        fallbackCopy(text, label);
+      }
+    }
+    function fallbackCopy(text, label) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); showToast(`Copied ${label}`); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    function escHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fmtUsd(n) {
+      return "$" + Math.round(n).toLocaleString("en-US");
+    }
+
+    const tabBtns = document.querySelectorAll(".tab-btn");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+    function activateTab(tabName) {
+      tabBtns.forEach(b => {
+        const on = b.dataset.tab === tabName;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      tabPanels.forEach(p => p.classList.toggle("active", p.id === `panel-${tabName}`));
+      if (history.replaceState) history.replaceState(null, "", `#${tabName}`);
+    }
+    tabBtns.forEach(btn => btn.addEventListener("click", () => activateTab(btn.dataset.tab)));
+    const initHash = (window.location.hash || "").replace("#", "");
+    if (["compiler", "roi", "shadow"].includes(initHash)) activateTab(initHash);
+
+    /* =========================================================================
+     * 3. Tab 1: Live Datadog -> MetricsQL Compiler
+     * ========================================================================= */
+
+    const PRESETS = {
+      cpu: {
+        name: "Host_CPU_Saturation_Non_Canary",
+        query: "avg(last_5m):avg:system.cpu.user{env:prod,!role:canary} by {host}.rollup(avg, 60) > 85"
+      },
+      trace: {
+        name: "Web_Trace_Error_Rate",
+        query: "sum(last_15m):(sum:trace.web.request.errors{env:prod,!role:canary} by {service}.as_count() / sum:trace.web.request.hits{env:prod,!role:canary} by {service}.as_count()) * 100 >= 2.5"
+      },
+      p99: {
+        name: "Checkout_p99_HTTP_Latency",
+        query: "avg(last_5m):p99:http.latency{env:prod,service:checkout} by {region} > 1.2"
+      },
+      anomalies: {
+        name: "CPU_ML_Anomaly_Watch",
+        query: "avg(last_1h):anomalies(avg:system.cpu.user{env:prod,!role:canary} by {host}, 'agile', 2, direction='both', interval=60) >= 1"
+      },
+      forecast: {
+        name: "Disk_Capacity_Forecast",
+        query: "avg(last_1h):forecast(avg:system.disk.in_use{env:prod} by {host}, 'linear', 1) >= 0.9"
+      },
+      logs: {
+        name: "Payments_Error_Log_Burst",
+        query: 'logs("service:payments status:error").index("main").rollup("count").last("5m") > 250'
+      },
+      rate_in: {
+        name: "Edge_API_Request_Rate",
+        query: "avg(last_10m):sum:http.requests{env:prod,region IN (us-east-1,us-west-2)} by {service}.as_rate() > 5000"
+      },
+      ewma: {
+        name: "Kafka_Consumer_EWMA5",
+        query: "avg(last_5m):ewma_5(per_second(sum:kafka.consumer.messages{env:prod} by {topic})) < 250"
+      }
+    };
+
+    const queryInput = document.getElementById("dd-query-input");
+    const optSanitize = document.getElementById("opt-sanitize");
+    const optWindow = document.getElementById("opt-window");
+    const mqlOut = document.getElementById("mql-output");
+    const vmalertOut = document.getElementById("vmalert-output");
+    const astOut = document.getElementById("ast-output");
+    const badgesEl = document.getElementById("compiler-badges");
+    const alertSlot = document.getElementById("compiler-alert-slot");
+    const compileTimeBadge = document.getElementById("compile-time-badge");
+    const heroLatency = document.getElementById("hero-latency");
+    const mqlOutputLabel = document.getElementById("mql-output-label");
+
+    let activeAlertName = PRESETS.cpu.name;
+    let lastCompileRes = null;
+
+    function yamlQuote(s) {
+      return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n") + '"';
+    }
+
+    function renderVmalertSnippet(res, alertName) {
+      if (res.mapped) {
+        const win = (res.monitor_meta && res.monitor_meta.window) ? res.monitor_meta.window : "5m";
+        return [
+          "groups:",
+          "  - name: datadog_migrated_monitors",
+          "    interval: 30s",
+          "    rules:",
+          `      - alert: ${yamlQuote("DD_" + alertName)}`,
+          `        expr: ${yamlQuote(res.metricsql)}`,
+          `        for: ${yamlQuote(win)}`,
+          "        labels:",
+          '          dd2vm_mapped: "true"',
+          '          source: "datadog_migration"',
+          "        annotations:",
+          `          original_dd_query: ${yamlQuote(res.query)}`
+        ].join("\n");
+      }
+      const lines = [
+        "# ===========================================================================",
+        "# [RED FLAG] QUARANTINED DATADOG QUERY — NEVER SILENTLY DROPPED",
+        "# ===========================================================================",
+        `# Unmapped Fn : ${res.unmapped_functions.join(", ") || "parse_error"}`,
+        `# Warning     : ${res.warnings.join(" | ")}`,
+        `# Original DD : ${res.query}`
+      ];
+      if (res.metricsql) lines.push(`# Draft Base  : ${res.metricsql}`);
+      return lines.join("\n");
+    }
+
+    function runLiveCompile() {
+      const res = compileDdQuery(queryInput.value, {
+        sanitizeMetricNames: optSanitize.checked,
+        defaultWindow: optWindow.value
+      });
+      lastCompileRes = res;
+
+      const msTxt = `${res.elapsedMs.toFixed(2)} ms`;
+      compileTimeBadge.textContent = msTxt;
+      heroLatency.textContent = res.elapsedMs < 1 ? `${res.elapsedMs.toFixed(2)} ms` : `${res.elapsedMs.toFixed(1)} ms`;
+
+      if (res.mapped) {
+        badgesEl.innerHTML = `<span class="badge badge-green">&#10003; MAPPED &middot; LOSSLESS</span><span class="badge">${escHtml(msTxt)}</span>`;
+        alertSlot.innerHTML = "";
+        mqlOutputLabel.textContent = "MetricsQL Expression (Production-Ready)";
+        mqlOut.textContent = res.metricsql;
+        mqlOut.style.borderColor = "var(--green-border)";
+      } else if (res.parseError) {
+        badgesEl.innerHTML = `<span class="badge badge-amber">&#9888; PARSE ERROR</span><span class="badge">${escHtml(msTxt)}</span>`;
+        alertSlot.innerHTML = `<div class="callout callout-amber"><strong>Syntax Error:</strong> ${escHtml(res.warnings.join(" | "))}</div>`;
+        mqlOutputLabel.textContent = "MetricsQL Expression";
+        mqlOut.textContent = "# Fix query syntax above to compile.";
+        mqlOut.style.borderColor = "var(--amber-border)";
+      } else {
+        const fnList = res.unmapped_functions.map(f => `<code>${escHtml(f)}()</code>`).join(", ");
+        badgesEl.innerHTML = `<span class="badge badge-red">[RED FLAG] QUARANTINED</span><span class="badge badge-amber">0 Silent Drops</span>`;
+        alertSlot.innerHTML = `
+          <div class="callout callout-red">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+              <span class="badge badge-red">[RED FLAG]</span>
+              <strong>Quarantined Proprietary Datadog Function: ${fnList || "Unmapped Construct"}</strong>
+            </div>
+            <div>${res.warnings.map(w => escHtml(w)).join("<br/>")}</div>
+          </div>`;
+        mqlOutputLabel.textContent = res.metricsql
+          ? "Extracted Base Series Draft (Quarantined — Manual Threshold / vmanomaly Required)"
+          : "Quarantined Non-Metric Query (Route to VictoriaLogs LogsQL)";
+        mqlOut.textContent = res.metricsql || "# No direct MetricsQL output — route to VictoriaLogs (vlogs) or rewrite manually.";
+        mqlOut.style.borderColor = "var(--red-border)";
+      }
+
+      vmalertOut.textContent = renderVmalertSnippet(res, activeAlertName);
+      astOut.textContent = res.ast ? JSON.stringify(res.ast, null, 2) : "// AST unavailable due to parse error";
+    }
+
+    document.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.preset;
+        if (!PRESETS[key]) return;
+        document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active-preset"));
+        if (btn.classList.contains("preset-btn")) btn.classList.add("active-preset");
+        activeAlertName = PRESETS[key].name;
+        queryInput.value = PRESETS[key].query;
+        runLiveCompile();
+      });
+    });
+
+    queryInput.addEventListener("input", () => {
+      activeAlertName = "Custom_Datadog_Query";
+      runLiveCompile();
+    });
+    optSanitize.addEventListener("change", runLiveCompile);
+    optWindow.addEventListener("change", runLiveCompile);
+
+    document.getElementById("btn-copy-mql").addEventListener("click", () => {
+      if (lastCompileRes) copyText(lastCompileRes.metricsql || mqlOut.textContent, "MetricsQL");
+    });
+    document.getElementById("btn-copy-vmalert").addEventListener("click", () => {
+      copyText(vmalertOut.textContent, "vmalert YAML");
+    });
+
+    queryInput.value = PRESETS.cpu.query;
+    runLiveCompile();
+
+    /* =========================================================================
+     * 4. Tab 2: CFO Renewal Hardball vs. BYOC Cutover ROI Calculator
+     * ========================================================================= */
+
+    const sliderSpend = document.getElementById("slider-spend");
+    const sliderShare = document.getElementById("slider-share");
+    const sliderDiscount = document.getElementById("slider-discount");
+    const tierBtns = document.querySelectorAll(".tier-btn");
+    let sprintFee = 10000;
+    let manualTierSelected = false;
+    let lastCfoSummary = "";
+
+    function updateRoi() {
+      const spend = Number(sliderSpend.value);
+      const sharePct = Number(sliderShare.value);
+      const discPct = Number(sliderDiscount.value);
+
+      if (!manualTierSelected) {
+        sprintFee = spend < 500000 ? 5000 : (spend < 1500000 ? 10000 : 15000);
+        tierBtns.forEach(b => b.classList.toggle("active", Number(b.dataset.fee) === sprintFee));
+      }
+
+      document.getElementById("val-spend").textContent = fmtUsd(spend);
+      document.getElementById("val-share").textContent = `${sharePct}%`;
+      document.getElementById("val-discount").textContent = `${discPct}%`;
+
+      // Option A: Renewal Hardball
+      const aSave = spend * (discPct / 100);
+      const aNew = spend - aSave;
+      const aPayback = Math.max(1, Math.ceil(sprintFee / (aSave / 365)));
+      const aRoiMult = (aSave / sprintFee).toFixed(1);
+
+      // Option B: BYOC Cutover (~85% Logs+Metrics savings, matches dd2vm.py compute_walkaway_economics)
+      const addressable = spend * (sharePct / 100);
+      const residual = spend - addressable;
+      const byocInfra = addressable * 0.15;
+      const bSave = addressable * 0.85;
+      const bTotal = byocInfra + residual;
+      const blendedCut = ((bSave / spend) * 100).toFixed(1);
+      const bPayback = Math.max(1, Math.ceil(sprintFee / (bSave / 365)));
+      const bestPayback = Math.min(aPayback, bPayback);
+
+      // Bars
+      document.getElementById("bar-txt-sq").textContent = `${fmtUsd(spend)} / yr`;
+      document.getElementById("bar-lbl-disc").textContent = `${discPct}%`;
+      document.getElementById("bar-txt-a").textContent = `${fmtUsd(aNew)} / yr`;
+      document.getElementById("bar-fill-a").style.width = `${Math.max(5, (aNew / spend) * 100).toFixed(1)}%`;
+      document.getElementById("bar-txt-b").textContent = `${fmtUsd(bTotal)} / yr`;
+      document.getElementById("bar-fill-b").style.width = `${Math.max(5, (bTotal / spend) * 100).toFixed(1)}%`;
+
+      // Cards
+      document.getElementById("card-a-save").textContent = fmtUsd(aSave);
+      document.getElementById("card-a-new").textContent = fmtUsd(aNew);
+      document.getElementById("card-a-3yr").textContent = fmtUsd(aSave * 3);
+      document.getElementById("card-a-payback").textContent = `${aPayback} days`;
+      document.getElementById("card-a-roi").textContent = `${aRoiMult}x`;
+
+      document.getElementById("card-b-save").textContent = fmtUsd(bSave);
+      document.getElementById("card-b-addr").textContent = fmtUsd(addressable);
+      document.getElementById("card-b-infra").textContent = fmtUsd(byocInfra);
+      document.getElementById("card-b-resid").textContent = fmtUsd(residual);
+      document.getElementById("card-b-total").textContent = `${fmtUsd(bTotal)} (${blendedCut}%)`;
+      document.getElementById("card-b-3yr").textContent = fmtUsd(bSave * 3);
+      document.getElementById("card-b-payback").textContent = `${bPayback} days`;
+
+      document.getElementById("card-s-fee").textContent = fmtUsd(sprintFee);
+      document.getElementById("card-s-best").textContent = `${bestPayback} days`;
+
+      lastCfoSummary = [
+        "CFO Datadog Walkaway Economics (dd2vm Offline Calculator)",
+        `Current Annual Datadog Spend : ${fmtUsd(spend)}/yr (Logs+Metrics share: ${sharePct}%)`,
+        `Option A (Renewal @ ${discPct}% off) : Save ${fmtUsd(aSave)}/yr (${fmtUsd(aSave * 3)} / 3yr) -> New bill ${fmtUsd(aNew)}/yr`,
+        `Option B (~85% BYOC Cutover)  : Save ${fmtUsd(bSave)}/yr (${fmtUsd(bSave * 3)} / 3yr, ${blendedCut}% blended cut) -> Post-cutover ${fmtUsd(bTotal)}/yr`,
+        `7-Day Fixed-Fee Readiness Pack: ${fmtUsd(sprintFee)} one-time (0% savings share, MSA confidentiality safe) -> Payback in ${bestPayback}–${Math.max(aPayback, bPayback)} days`,
+        "Tool: https://pjrpjr.github.io/dd2vm/ · https://github.com/pjrpjr/dd2vm"
+      ].join("\n");
+    }
+
+    [sliderSpend, sliderShare, sliderDiscount].forEach(el => el.addEventListener("input", updateRoi));
+    tierBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        manualTierSelected = true;
+        sprintFee = Number(btn.dataset.fee);
+        tierBtns.forEach(b => b.classList.toggle("active", b === btn));
+        updateRoi();
+      });
+    });
+    document.getElementById("btn-copy-cfo").addEventListener("click", () => copyText(lastCfoSummary, "CFO Summary"));
+    updateRoi();
+
+    /* =========================================================================
+     * 5. Tab 3: 1-Line Non-Blocking Shadow Config Generator
+     * ========================================================================= */
+
+    const inpHost = document.getElementById("shadow-host");
+    const inpLogsPort = document.getElementById("shadow-logs-port");
+    const inpMetricsPort = document.getElementById("shadow-metrics-port");
+    const inpApiKey = document.getElementById("shadow-api-key");
+
+    const onelineOut = document.getElementById("shadow-oneline-out");
+    const vectorOut = document.getElementById("shadow-vector-out");
+    const ddyamlOut = document.getElementById("shadow-ddyaml-out");
+    const gateGrid = document.getElementById("safety-gate-grid");
+
+    let rawOneline = "", rawVector = "", rawDdyaml = "";
+
+    function sanitizeHost(v) {
+      const cleaned = (v || "").trim().replace(/[^a-zA-Z0-9._-]/g, "");
+      return cleaned || "10.0.10.50";
+    }
+    function sanitizeKey(v) {
+      const cleaned = (v || "").trim().replace(/[^a-zA-Z0-9._-]/g, "");
+      return cleaned || "shadow-deterrent-vpc-only";
+    }
+    function clampPort(v, fallback) {
+      const n = parseInt(v, 10);
+      return (Number.isFinite(n) && n >= 1 && n <= 65535) ? n : fallback;
+    }
+
+    function renderShadowConfigs() {
+      const host = sanitizeHost(inpHost.value);
+      const logsPort = clampPort(inpLogsPort.value, 10518);
+      const metricsPort = clampPort(inpMetricsPort.value, 8282);
+      const apiKey = sanitizeKey(inpApiKey.value);
+
+      const logsJson = JSON.stringify([{
+        api_key: apiKey,
+        host: host,
+        port: logsPort,
+        use_ssl: false,
+        is_reliable: false
+      }]);
+      const metricsJson = JSON.stringify({ [`http://${host}:${metricsPort}`]: [apiKey] });
+
+      rawOneline = `export DD_LOGS_CONFIG_ADDITIONAL_ENDPOINTS='${logsJson}' DD_ADDITIONAL_ENDPOINTS='${metricsJson}'`;
+
+      rawVector = `# Vector BYOC Shadow Router — Generated by dd2vm v1.0.0
+#
+# MANDATORY PRODUCTION SAFETY CONTRACT (ZERO BACKPRESSURE):
+#   1. Upstream Datadog Agents MUST attach with \`"is_reliable":false\` so shadow VPC
+#      congestion or downtime NEVER stalls primary Datadog production log intake:
+#      DD_LOGS_CONFIG_ADDITIONAL_ENDPOINTS='${logsJson}'
+#   2. Both sinks below enforce \`buffer.when_full: drop_newest\`, \`acknowledgements.enabled: false\`,
+#      and short HTTP timeouts (\`timeout_secs: 5\`, \`retry_attempts: 1\`).
+
+api:
+  enabled: true
+  address: 0.0.0.0:8686
+
+sources:
+  datadog_logs:
+    type: datadog_agent
+    address: 0.0.0.0:${logsPort}
+    multiple_outputs: false
+    store_api_key: false
+    acknowledgements:
+      enabled: false
+
+  datadog_metrics:
+    type: datadog_agent
+    address: 0.0.0.0:${metricsPort}
+    multiple_outputs: false
+    store_api_key: false
+    acknowledgements:
+      enabled: false
+
+transforms:
+  dd_logs_normalize:
+    type: remap
+    inputs:
+      - datadog_logs
+    source: |
+      .shadow_ingested = true
+      .shadow_non_blocking_contract = s'{"is_reliable":false}'
+      if !exists(.ddsource) { .ddsource = "vector-shadow" }
+
+  dd_metrics_to_v1_series:
+    type: metric_to_log
+    inputs:
+      - datadog_metrics
+    metric_tag_values: single
+
+  dd_metrics_pack_series:
+    type: remap
+    inputs:
+      - dd_metrics_to_v1_series
+    source: |
+      ts = to_unix_timestamp(parse_timestamp!(.timestamp, "%+")) ?? to_unix_timestamp(now())
+      val = 0.0
+      metric_type = "gauge"
+      if exists(.gauge.value) {
+        val = to_float!(.gauge.value)
+        metric_type = "gauge"
+      } else if exists(.counter.value) {
+        val = to_float!(.counter.value)
+        metric_type = "count"
+      }
+      tag_list = []
+      if is_object(.tags) {
+        for_each(object!(.tags)) -> |k, v| {
+          tag_list = push(tag_list, join!([k, to_string!(v)], ":"))
+        }
+      }
+      . = {
+        "series": [
+          {
+            "metric": string!(.name),
+            "points": [[ts, val]],
+            "type": metric_type,
+            "tags": tag_list
+          }
+        ]
+      }
+
+sinks:
+  victorialogs_datadog:
+    type: http
+    inputs:
+      - dd_logs_normalize
+    uri: "http://victorialogs:9428/insert/datadog/api/v2/logs"
+    method: post
+    compression: gzip
+    encoding:
+      codec: json
+    request:
+      timeout_secs: 5
+      retry_attempts: 1
+      headers:
+        Content-Type: "application/json"
+        DD-API-KEY: "${apiKey}"
+    batch:
+      max_bytes: 1048576
+      timeout_secs: 2
+    buffer:
+      type: memory
+      max_events: 10000
+      when_full: drop_newest
+
+  victoriametrics_datadog:
+    type: http
+    inputs:
+      - dd_metrics_pack_series
+    uri: "http://victoriametrics:8428/datadog/api/v1/series"
+    method: post
+    compression: gzip
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    request:
+      timeout_secs: 5
+      retry_attempts: 1
+      headers:
+        Content-Type: "application/json"
+        DD-API-KEY: "${apiKey}"
+    batch:
+      max_events: 1
+      timeout_secs: 2
+    buffer:
+      type: memory
+      max_events: 10000
+      when_full: drop_newest`;
+
+      rawDdyaml = `# Drop into /etc/datadog-agent/datadog.yaml (non-blocking shadow dual-ship)
+# MANDATORY SAFETY GATE: is_reliable: false guarantees zero production backpressure.
+logs_config:
+  additional_endpoints:
+    - api_key: "${apiKey}"
+      host: "${host}"
+      port: ${logsPort}
+      use_ssl: false
+      is_reliable: false
+additional_endpoints:
+  "http://${host}:${metricsPort}":
+    - "${apiKey}"`;
+
+      // Programmatic safety gate verification
+      const checks = [
+        { label: 'GATE 1: "is_reliable":false in Env', ok: rawOneline.includes('"is_reliable":false') },
+        { label: "GATE 2: when_full: drop_newest (2/2)", ok: (rawVector.match(/when_full: drop_newest/g) || []).length >= 2 },
+        { label: "GATE 3: acknowledgements: false (2/2)", ok: (rawVector.match(/enabled: false/g) || []).length >= 2 },
+        { label: "GATE 4: VL v2 + VM v1 Series Routes", ok: rawVector.includes("/insert/datadog/api/v2/logs") && rawVector.includes("/datadog/api/v1/series") }
+      ];
+      gateGrid.innerHTML = checks.map(c =>
+        `<div class="gate-item ${c.ok ? "" : "fail"}"><span>${escHtml(c.label)}</span><span class="badge ${c.ok ? "badge-green" : "badge-red"}">${c.ok ? "PASS" : "FAIL"}</span></div>`
+      ).join("");
+
+      // Highlight safety markers in green
+      onelineOut.innerHTML = escHtml(rawOneline).replace(
+        /&quot;is_reliable&quot;:false/g,
+        '<span class="hl-green">"is_reliable":false</span>'
+      );
+      vectorOut.innerHTML = escHtml(rawVector)
+        .replace(/when_full: drop_newest/g, '<span class="hl-green">when_full: drop_newest</span>')
+        .replace(/&quot;is_reliable&quot;:false/g, '<span class="hl-green">"is_reliable":false</span>');
+      ddyamlOut.innerHTML = escHtml(rawDdyaml).replace(
+        /is_reliable: false/g,
+        '<span class="hl-green">is_reliable: false</span>'
+      );
+    }
+
+    [inpHost, inpLogsPort, inpMetricsPort, inpApiKey].forEach(el => el.addEventListener("input", renderShadowConfigs));
+    document.getElementById("btn-copy-oneline").addEventListener("click", () => copyText(rawOneline, "1-Line Non-Blocking Export"));
+    document.getElementById("btn-copy-vector").addEventListener("click", () => copyText(rawVector, "vector.yaml"));
+    document.getElementById("btn-copy-ddyaml").addEventListener("click", () => copyText(rawDdyaml, "datadog.yaml"));
+    document.getElementById("btn-dl-vector").addEventListener("click", () => {
+      const blob = new Blob([rawVector + "\n"], { type: "text/yaml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vector.yaml";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Downloaded vector.yaml");
+    });
+
+    renderShadowConfigs();
+  })();
+  </script>
+</body>
+</html>
