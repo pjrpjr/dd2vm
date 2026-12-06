@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Live Interactive Browser Playground (Zero Install)"
+    url: "https://pjrpjr.github.io/dd2vm/"
+    about: "Compile Datadog queries to MetricsQL, inspect [RED FLAG] quarantines, and simulate CFO vs. BYOC ROI 100% client-side."
+  - name: "Sovereign Proof Hub & Ed25519 Certificate Verifier"
+    url: "https://pjrpjr.github.io/"
+    about: "Explore all 4 Sovereign Proof tools, verified 2026 benchmarks, and the pure-JS Ed25519 / SHA-256 certificate inspector."

@@ -1,0 +1,81 @@
+name: "7-Day BYOC Readiness Sprint ($5k–$15k Fixed · 0% Savings Share)"
+description: "30-second enterprise intake for Datadog renewal deterrence & non-blocking VPC shadow deployment"
+title: "[7-Day Readiness Pack] "
+labels:
+  - "7-day-readiness-pack"
+  - "enterprise-inquiry"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 7-Day Fixed-Fee BYOC Observability Readiness & Deterrence Sprint
+        - **Confidentiality & MSA Safe**: Flat fixed engineering fee (`$5,000–$15,000` one-time), **0% of savings**. No Datadog MSA or rate card disclosure is requested or required.
+        - **Public Issue Hygiene**: Never paste Datadog API/App keys, proprietary configs, or confidential contracts below.
+
+  - type: dropdown
+    id: annual_dd_spend
+    attributes:
+      label: "Annual Datadog Spend Tier"
+      description: "Approximate total annual Datadog commitment (logs, metrics, APM, infrastructure)."
+      options:
+        - "Under $150k / yr (Self-serve OSS CLI recommended)"
+        - "$150k – $500k / yr ($5,000 fixed-fee sprint tier)"
+        - "$500k – $1.5M / yr ($10,000 fixed-fee sprint tier)"
+        - "$1.5M – $3M+ / yr ($15,000 fixed-fee sprint tier)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: renewal_window
+    attributes:
+      label: "Upcoming Datadog Renewal Window"
+      description: "Target negotiation or contract auto-renewal notice deadline."
+      options:
+        - "< 30 days (Urgent renewal walkaway)"
+        - "30 – 60 days"
+        - "60 – 120 days"
+        - "> 120 days / Proactive walkaway readiness"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: vpc_cloud
+    attributes:
+      label: "Target BYOC VPC Cloud"
+      description: "Where the non-blocking shadow stack (Vector + VictoriaLogs + VictoriaMetrics + vmalert) will run."
+      options:
+        - "AWS (EKS / EC2 / ECS)"
+        - "GCP (GKE / Compute Engine)"
+        - "Azure (AKS / VM)"
+        - "Bare-Metal / On-Prem / Hybrid"
+        - "Multi-Cloud / Other"
+    validations:
+      required: true
+
+  - type: input
+    id: org_contact
+    attributes:
+      label: "Organization / Role / Preferred Reply Handle (Optional)"
+      description: "Who is requesting the signed sample CFO Walkaway Dossier or private scoping call? (Optional; do not share sensitive PII.)"
+      placeholder: "e.g., VP Infrastructure @ FinTech Co — reply via GitHub @handle or request private email channel"
+    validations:
+      required: false
+
+  - type: textarea
+    id: engineering_scope
+    attributes:
+      label: "Optional dd2vm.py Coverage Summary or Partner Advisor Note"
+      description: "Optional: monitor/dashboard counts, quarantined functions (anomalies/logs/forecast), or FinOps partner white-label request. DO NOT paste secrets."
+      placeholder: "e.g., ~280 monitors (78% mapped via dd2vm), 82% spend in Logs+Metrics, interested in private scoping."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: fixed_fee_confirmation
+    attributes:
+      label: "Fixed-Fee & Public Issue Confirmation"
+      options:
+        - label: "I confirm this inquiry is for a flat fixed-fee ($5,000–$15,000) engineering readiness sprint with 0% savings share and zero Datadog MSA pricing disclosure."
+          required: true
+        - label: "I confirm this public issue contains NO Datadog API/App keys, internal credentials, or confidential contract files."
+          required: true
